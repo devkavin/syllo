@@ -8,7 +8,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import RedirectResponse
-from jose import JWTError
+from jwt import PyJWTError
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -74,10 +74,13 @@ async def resolve_google_user(
     if user is not None:
         if user.google_sub and user.google_sub != identity.subject:
             raise HTTPException(status_code=409, detail="Google account conflict")
+        if user.google_sub is None and user.password_hash is not None:
+            # Sign-up never checked who owns this email, but Google just did. Someone
+            # else may have registered it first, so their password and sign-ins stop here.
+            user.password_hash = None
+            user.token_version = (user.token_version or 0) + 1
         user.google_sub = identity.subject
-        user.auth_provider = (
-            "google" if user.password_hash is None else user.auth_provider
-        )
+        user.auth_provider = "google" if user.password_hash is None else user.auth_provider
         user.name = user.name or identity.name
         user.picture = identity.picture or user.picture
     else:
@@ -112,6 +115,11 @@ async def google_start(
     return_to: str = "/",
     ref: str = Query(default="", max_length=12),
 ) -> RedirectResponse:
+    settings = request.app.state.settings
+    home = urlsplit(str(settings.google_redirect_uri or ""))
+    if settings.environment == "production" and home.netloc and request.url.netloc != home.netloc:
+        # Google returns to one address only, and the cookies set below must be on it.
+        return RedirectResponse(urlunsplit((home.scheme, home.netloc, request.url.path, request.url.query, "")), status_code=307)
     state, nonce = OAuthStateService(request.app.state.settings).issue(
         client, return_to, ref
     )
@@ -149,7 +157,7 @@ async def google_callback(
 ) -> Response:
     try:
         payload = OAuthStateService(request.app.state.settings).decode(state)
-    except JWTError as exc:
+    except PyJWTError as exc:
         raise HTTPException(
             status_code=400, detail="Invalid or expired OAuth state"
         ) from exc

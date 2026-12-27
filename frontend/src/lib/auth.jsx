@@ -93,6 +93,12 @@ export function AuthProvider({ children }) {
     client.removeQueries({ predicate: query => query.queryKey[0] !== queryKeys.profile[0] });
     return storeUser(data);
   };
+  const resetPassword = async (token, password) => {
+    const { data } = await http.post("/auth/password/reset", { token, password });
+    await client.cancelQueries();
+    client.removeQueries({ predicate: query => query.queryKey[0] !== queryKeys.profile[0] });
+    return storeUser(data);
+  };
   const register = async (email, password, name, referral_code) => {
     const { data } = await http.post("/auth/register", { email, password, name, referral_code });
     await client.cancelQueries();
@@ -151,7 +157,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthCtx.Provider value={{ user, login, register, logout, refreshMe, updateMe }}>
+    <AuthCtx.Provider value={{ user, login, register, resetPassword, logout, refreshMe, updateMe }}>
       {children}
     </AuthCtx.Provider>
   );

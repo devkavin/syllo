@@ -141,6 +141,7 @@ async def users(
 async def patch_user(
     user_id: str,
     body: AdminUserPatch,
+    request: Request,
     _: User = Depends(require_admin),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
@@ -149,9 +150,14 @@ async def patch_user(
         raise HTTPException(status_code=404, detail="User not found")
     data = body.model_dump(exclude_none=True)
     if plan_id := data.pop("plan", None):
+        if request.app.state.settings.billing_provider == "paddle":
+            raise HTTPException(status_code=400, detail="Plans follow verified Paddle payments and can't be set by hand")
         if await session.get(Plan, plan_id) is None:
             raise HTTPException(status_code=400, detail="Unknown plan")
         user.plan_id = plan_id
+    owner = str(request.app.state.settings.admin_email or "").strip().lower()
+    if data.get("role") == "user" and user.role == "admin" and user.normalized_email == owner:
+        raise HTTPException(status_code=400, detail="The owner stays an administrator")
     for field, value in data.items():
         setattr(user, field, value)
     await session.commit()
@@ -184,6 +190,8 @@ async def get_settings(
     plans = (await session.scalars(select(Plan).order_by(Plan.price_cents))).all()
     settings = request.app.state.settings
     return {
+        "billing_provider": settings.billing_provider,
+        "paddle_configured": settings.paddle_sandbox_enabled,
         "stripe_configured": settings.stripe_secret_key is not None,
         "gemini_configured": settings.gemini_api_key is not None,
         "google_configured": bool(
@@ -196,12 +204,16 @@ async def get_settings(
 @router.patch("/settings")
 async def patch_settings(
     body: AdminSettingsPatch,
+    request: Request,
     _: User = Depends(require_admin),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, bool]:
     if body.plans is not None:
         for item in body.plans:
             plan = await session.get(Plan, item.id)
+            if (request.app.state.settings.billing_provider == "paddle" and plan is not None
+                    and plan.price_cents != item.price_cents):
+                raise HTTPException(status_code=400, detail="Prices are set in Paddle, so they can't be changed here")
             if plan is None:
                 plan = Plan(plan_id=item.id)
                 session.add(plan)

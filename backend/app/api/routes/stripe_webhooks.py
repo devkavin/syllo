@@ -17,6 +17,8 @@ async def stripe_webhook(
     request: Request,
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, bool]:
+    if request.app.state.settings.billing_provider != "stripe":
+        raise HTTPException(status_code=404, detail="Not found")
     raw_body = await request.body()
     signature = request.headers.get("Stripe-Signature")
     try:

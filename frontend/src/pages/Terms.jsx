@@ -8,7 +8,7 @@ export default function Terms() {
       summary="These terms describe the rules for using Syllo, including accounts, Study Companion helps, subscriptions, student content, and responsible academic use."
     >
       <LegalSection title="Agreement and operator">
-        <p>These Terms form an agreement between you and <strong>Kavindra Senanayake, an individual trading as Syllo (Kavin HQ)</strong>, based in Colombo, Sri Lanka. By creating an account, using Google sign-in, or otherwise using Syllo, you agree to these Terms and the Privacy Policy.</p>
+        <p>These Terms form an agreement between you and <strong>Kavindra Senanayake, an individual trading as Syllo (heysyntax)</strong>, based in Colombo, Sri Lanka. By creating an account, using Google sign-in, or otherwise using Syllo, you agree to these Terms and the Privacy Policy.</p>
       </LegalSection>
 
       <LegalSection title="Students and guardian permission">
@@ -43,7 +43,7 @@ export default function Terms() {
       </LegalSection>
 
       <LegalSection title="Syllo ownership">
-        <p>Syllo’s software, interface, branding, and original materials belong to Kavindra Senanayake, trading as Syllo (Kavin HQ), or its licensors. These Terms give you a personal, limited, revocable, non-exclusive right to use the service; they do not transfer ownership of Syllo.</p>
+        <p>Syllo’s software, interface, branding, and original materials belong to Kavindra Senanayake, trading as Syllo (heysyntax), or its licensors. These Terms give you a personal, limited, revocable, non-exclusive right to use the service; they do not transfer ownership of Syllo.</p>
       </LegalSection>
 
       <LegalSection title="Availability, suspension, and changes">
@@ -51,12 +51,12 @@ export default function Terms() {
       </LegalSection>
 
       <LegalSection title="Disclaimers and liability">
-        <p>To the extent permitted by law, Syllo is provided “as is” and “as available”. We disclaim implied warranties that cannot reasonably apply to a changing online study service. To the extent permitted by law, Kavindra Senanayake, trading as Syllo (Kavin HQ), is not liable for indirect, incidental, special, or consequential losses, lost study data, missed deadlines, academic outcomes, or reliance on generated content. Nothing in these Terms excludes rights or liability that cannot legally be excluded.</p>
+        <p>To the extent permitted by law, Syllo is provided “as is” and “as available”. We disclaim implied warranties that cannot reasonably apply to a changing online study service. To the extent permitted by law, Kavindra Senanayake, trading as Syllo (heysyntax), is not liable for indirect, incidental, special, or consequential losses, lost study data, missed deadlines, academic outcomes, or reliance on generated content. Nothing in these Terms excludes rights or liability that cannot legally be excluded.</p>
       </LegalSection>
 
       <LegalSection title="Governing law and contact">
         <p>These Terms are governed by the laws of Sri Lanka. Disputes are subject to the jurisdiction of the competent courts of Sri Lanka, without limiting any mandatory consumer rights that apply to you.</p>
-        <p>Questions about these Terms may be sent to <a href="mailto:support@syllo.kavinhq.com">support@syllo.kavinhq.com</a>. Privacy requests may be sent to <a href="mailto:privacy@syllo.kavinhq.com">privacy@syllo.kavinhq.com</a>.</p>
+        <p>Questions about these Terms may be sent to <a href="mailto:hello@heysyntax.com">hello@heysyntax.com</a>. Privacy requests may be sent to <a href="mailto:hello@heysyntax.com">hello@heysyntax.com</a>.</p>
       </LegalSection>
     </LegalLayout>
   );

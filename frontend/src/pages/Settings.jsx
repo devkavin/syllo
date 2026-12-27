@@ -3,8 +3,7 @@ import { useAuth } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
 import { useUsage } from "@/lib/usage";
 import { http, formatError } from "@/lib/api";
-import { createBillingPortal } from "@/lib/billing";
-import { Loader2, ExternalLink, Gift, Copy, Check, ChevronDown } from "lucide-react";
+import { Loader2, Gift, Copy, Check, ChevronDown } from "lucide-react";
 import { Link } from "react-router-dom";
 import { browserTimezone } from "@/lib/studyTime";
 import AvailabilitySettings from "@/components/AvailabilitySettings";
@@ -20,7 +19,6 @@ export default function Settings() {
   const [timezone, setTimezone] = useState(user?.timezone || browserTimezone());
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
-  const [portalBusy, setPortalBusy] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const save = async () => {
@@ -33,16 +31,7 @@ export default function Settings() {
     } catch (e) { setErr(formatError(e)); } finally { setSaving(false); }
   };
 
-  const openPortal = async () => {
-    setPortalBusy(true); setErr(""); setMsg("");
-    try {
-      const data = await createBillingPortal();
-      window.location.href = data.url;
-    } catch (e) { setErr(formatError(e)); setPortalBusy(false); }
-  };
-
   const currentPlan = usage?.plan;
-  const isPaid = currentPlan && currentPlan.price_cents > 0;
 
   return (
     <div className="max-w-2xl mx-auto space-y-4" data-testid="settings-page">
@@ -105,20 +94,11 @@ export default function Settings() {
       <PreferenceSection title="Billing" data-testid="settings-billing" hint={currentPlan?.name || "Freshman"}>
         <p className="text-sm text-muted-foreground">
           You're on <span className="text-foreground font-medium">{currentPlan?.name || "Freshman"}</span>.
-          {isPaid
-            ? (usage?.billing_enabled ? " Manage payments, invoices, or cancellation from your billing portal." : " Your current plan remains active.")
-            : (usage?.billing_enabled ? " Upgrade for more AI helps." : " Paid plans are coming soon.")}
+          {usage && !usage.billing_enabled && " Paid plans are coming soon."}
         </p>
         <div className="flex gap-2 flex-wrap">
-          <a href="/upgrade" className="btn btn-outline" data-testid="settings-upgrade-link">
-            {isPaid ? "Change plan" : "See plans"}
-          </a>
-          {isPaid && usage?.billing_enabled && (
-            <button className="btn btn-outline" onClick={openPortal} disabled={portalBusy} data-testid="settings-cancel-plan">
-              {portalBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ExternalLink className="w-4 h-4" />}
-              Manage or cancel plan
-            </button>
-          )}
+          <Link to="/billing" className="btn btn-outline" data-testid="settings-billing-link">Go to billing</Link>
+          <Link to="/upgrade" className="btn btn-outline" data-testid="settings-upgrade-link">See plans</Link>
         </div>
       </PreferenceSection>
 

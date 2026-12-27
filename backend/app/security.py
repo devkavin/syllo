@@ -4,12 +4,14 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
+import jwt
 from fastapi import Response
-from jose import JWTError, jwt
+from jwt import PyJWTError
 
 from backend.app.config import Settings
 
 JWT_ALGORITHM = "HS256"
+RESET_TTL_MINUTES = 30
 
 
 def hash_password(password: str) -> str:
@@ -23,6 +25,10 @@ def verify_password(password: str, password_hash: str | None) -> bool:
         return bcrypt.checkpw(password.encode("utf-8"), password_hash.encode("utf-8"))
     except (TypeError, ValueError):
         return False
+
+
+# Checked when an email is unknown, so timing doesn't reveal who has an account.
+UNKNOWN_USER_HASH = hash_password("no such account")
 
 
 @dataclass(frozen=True)
@@ -39,24 +45,27 @@ class TokenService:
         self.access_ttl = timedelta(minutes=settings.access_token_ttl_minutes)
         self.refresh_ttl = timedelta(days=settings.refresh_token_ttl_days)
 
-    def _issue(self, user_id: str, kind: str, ttl: timedelta) -> str:
+    def _issue(self, user_id: str, kind: str, ttl: timedelta, version: int) -> str:
         now = datetime.now(timezone.utc)
         return jwt.encode(
-            {"sub": user_id, "type": kind, "iat": now, "exp": now + ttl},
+            {"sub": user_id, "type": kind, "ver": version, "iat": now, "exp": now + ttl},
             self.secret,
             algorithm=JWT_ALGORITHM,
         )
 
-    def issue_pair(self, user_id: str) -> TokenPair:
+    def issue_pair(self, user_id: str, version: int = 0) -> TokenPair:
         return TokenPair(
-            access_token=self._issue(user_id, "access", self.access_ttl),
-            refresh_token=self._issue(user_id, "refresh", self.refresh_ttl),
+            access_token=self._issue(user_id, "access", self.access_ttl, version),
+            refresh_token=self._issue(user_id, "refresh", self.refresh_ttl, version),
         )
+
+    def issue_reset(self, user_id: str, version: int) -> str:
+        return self._issue(user_id, "reset", timedelta(minutes=RESET_TTL_MINUTES), version)
 
     def decode(self, token: str, expected_kind: str) -> dict:
         payload = jwt.decode(token, self.secret, algorithms=[JWT_ALGORITHM])
         if payload.get("type") != expected_kind or not payload.get("sub"):
-            raise JWTError("Token kind or subject is invalid")
+            raise PyJWTError("Token kind or subject is invalid")
         return payload
 
 

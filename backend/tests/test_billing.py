@@ -96,7 +96,7 @@ def auth_headers(app, user: User) -> dict[str, str]:
 async def test_official_adapter_owns_price_urls_mode_and_customer_mapping() -> None:
     settings = Settings(
         environment="test",
-        app_url="https://syllo.kavinhq.com",
+        app_url="https://syllo.heysyntax.com",
         stripe_secret_key="sk_test_server",
         stripe_price_scholar="price_scholar_server",
         _env_file=None,
@@ -120,13 +120,13 @@ async def test_official_adapter_owns_price_urls_mode_and_customer_mapping() -> N
     assert "customer_email" not in checkout
     assert checkout["metadata"] == {"user_id": "user-1", "plan_id": "scholar"}
     assert checkout["success_url"] == (
-        "https://syllo.kavinhq.com/payment/success" "?session_id={CHECKOUT_SESSION_ID}"
+        "https://syllo.heysyntax.com/payment/success" "?session_id={CHECKOUT_SESSION_ID}"
     )
 
     await stripe_service.create_portal(user)
     assert stripe_service.client.portal.calls[0] == {
         "customer": "cus_existing",
-        "return_url": "https://syllo.kavinhq.com/settings",
+        "return_url": "https://syllo.heysyntax.com/settings",
     }
 
 
@@ -134,7 +134,7 @@ async def test_official_adapter_owns_price_urls_mode_and_customer_mapping() -> N
 async def test_deans_checkout_applies_server_owned_three_month_coupon() -> None:
     settings = Settings(
         environment="test",
-        app_url="https://syllo.kavinhq.com",
+        app_url="https://syllo.heysyntax.com",
         stripe_secret_key="sk_test_server",
         stripe_price_deans_list="price_deans_server",
         stripe_deans_intro_coupon="coupon_deans_launch",
@@ -172,7 +172,7 @@ def test_deans_intro_offer_matches_planned_price() -> None:
 async def test_deans_checkout_fails_closed_for_misconfigured_coupon() -> None:
     settings = Settings(
         environment="test",
-        app_url="https://syllo.kavinhq.com",
+        app_url="https://syllo.heysyntax.com",
         stripe_secret_key="sk_test_server",
         stripe_price_deans_list="price_deans_server",
         stripe_deans_intro_coupon="coupon_wrong",

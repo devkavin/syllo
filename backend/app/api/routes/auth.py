@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import secrets
 from datetime import datetime, timezone
 
@@ -13,6 +14,7 @@ from backend.app.database import get_session
 from backend.app.models import User
 from backend.app.schemas.auth import LoginRequest, ProfilePatch, RegisterRequest
 from backend.app.security import (
+    UNKNOWN_USER_HASH,
     TokenService,
     clear_auth_cookies,
     hash_password,
@@ -20,6 +22,7 @@ from backend.app.security import (
     verify_password,
 )
 from backend.app.services.credits import CreditService
+from backend.app.services.sign_in_guard import login_rules, register_rules
 from backend.app.services.scheduling import lock_schedule_users, user_timezone, validate_timezone_conflicts
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -49,7 +52,7 @@ def serialize_user(user: User) -> dict:
 
 
 def authenticated_response(user: User, response: Response, request: Request) -> dict:
-    pair = TokenService(request.app.state.settings).issue_pair(user.user_id)
+    pair = TokenService(request.app.state.settings).issue_pair(user.user_id, user.token_version or 0)
     set_auth_cookies(response, pair, request.app.state.settings)
     return {
         **serialize_user(user),
@@ -65,6 +68,9 @@ async def register(
     response: Response,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    guard, rules = request.app.state.sign_in_guard, register_rules(request)
+    guard.check(*rules)
+    guard.record(*rules)
     normalized_email = str(body.email).strip().lower()
     existing = await session.scalar(
         select(User.user_id).where(User.normalized_email == normalized_email)
@@ -83,7 +89,7 @@ async def register(
         email=normalized_email,
         normalized_email=normalized_email,
         name=body.name.strip(),
-        password_hash=hash_password(body.password),
+        password_hash=await asyncio.to_thread(hash_password, body.password),
         auth_provider="password",
         referral_code=secrets.token_hex(4),
         referred_by=referrer.user_id if referrer else None,
@@ -123,11 +129,18 @@ async def login(
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     normalized_email = str(body.email).strip().lower()
+    guard, rules = request.app.state.sign_in_guard, login_rules(request, normalized_email)
+    guard.check(*rules)
+    # Counted before the slow check, so guesses sent all at once can't slip through.
+    guard.record(*rules)
     user = await session.scalar(
         select(User).where(User.normalized_email == normalized_email)
     )
-    if user is None or not verify_password(body.password, user.password_hash):
+    stored = (user.password_hash if user else None) or UNKNOWN_USER_HASH
+    matches = await asyncio.to_thread(verify_password, body.password, stored)
+    if user is None or not user.password_hash or not matches:
         raise HTTPException(status_code=401, detail="Invalid email or password")
+    guard.clear(rules[0])
     return authenticated_response(user, response, request)
 
 

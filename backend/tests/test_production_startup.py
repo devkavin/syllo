@@ -18,13 +18,13 @@ from backend.app.startup import migration_config, run_migrations
 def production_values() -> dict[str, object]:
     return {
         "environment": "production",
-        "app_url": "https://syllo.kavinhq.com",
+        "app_url": "https://syllo.heysyntax.com",
         "database_url": "mysql+asyncmy://user:pass@db.example:3306/syllo",
         "jwt_secret": "jwt-secret-with-at-least-32-characters",
         "oauth_state_secret": "oauth-secret-with-at-least-32-characters",
         "google_client_id": "google-client",
         "google_client_secret": "google-secret",
-        "google_redirect_uri": "https://syllo.kavinhq.com/api/auth/google/callback",
+        "google_redirect_uri": "https://syllo.heysyntax.com/api/auth/google/callback",
         "stripe_secret_key": "sk_live_example",
         "stripe_webhook_secret": "whsec_example",
         "stripe_price_scholar": "price_scholar",

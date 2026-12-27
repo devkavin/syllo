@@ -19,6 +19,8 @@ class User(TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(120), default="Student", nullable=False)
     password_hash: Mapped[str | None] = mapped_column(String(255))
     google_sub: Mapped[str | None] = mapped_column(String(255), unique=True)
+    # Raised to end every earlier sign-in. Tokens carry the number they were issued with (empty is 0).
+    token_version: Mapped[int | None] = mapped_column(Integer)
     picture: Mapped[str | None] = mapped_column(String(1024))
     auth_provider: Mapped[str] = mapped_column(
         String(32), default="password", nullable=False
@@ -27,6 +29,8 @@ class User(TimestampMixin, Base):
     plan_id: Mapped[str] = mapped_column(
         ForeignKey("plans.plan_id"), default="freshman", nullable=False, index=True
     )
+    # A paid plan this person had before Paddle billing. Theirs to keep, at no cost.
+    kept_plan_id: Mapped[str | None] = mapped_column(String(64))
     stripe_customer_id: Mapped[str | None] = mapped_column(String(255), unique=True)
     stripe_subscription_id: Mapped[str | None] = mapped_column(String(255), unique=True)
     subscription_status: Mapped[str | None] = mapped_column(String(64))

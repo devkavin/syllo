@@ -28,7 +28,12 @@ async function setup() {
     let price = prices.find(p => p.productId === product.id && p.unitPrice?.amount === amount && p.unitPrice?.currencyCode === "USD" && p.billingCycle?.interval === "month" && p.billingCycle?.frequency === 1 && !p.trialPeriod);
     if (!price) {
       if (!create) throw new Error(`${name} monthly USD price is missing. Run with --create.`);
-      price = await paddle.prices.create({ productId: product.id, description: `${name} monthly USD`, billingCycle: { interval: "month", frequency: 1 }, unitPrice: { amount, currencyCode: "USD" }, taxMode: "external" });
+      price = await paddle.prices.create({ productId: product.id, description: `${name} monthly USD`, billingCycle: { interval: "month", frequency: 1 }, unitPrice: { amount, currencyCode: "USD" }, taxMode: "external", quantity: { minimum: 1, maximum: 1 } });
+    }
+    // Without this limit a student could raise the quantity at checkout and pay twice for one plan.
+    if (price.quantity?.minimum !== 1 || price.quantity?.maximum !== 1) {
+      if (!create) throw new Error(`${name} must allow a quantity of 1 only. Run again with --create to fix the sandbox price.`);
+      price = await paddle.prices.update(price.id, { quantity: { minimum: 1, maximum: 1 } });
     }
     // Verify returned IDs and the persisted price, not just the creation response.
     const saved = await paddle.prices.get(price.id);

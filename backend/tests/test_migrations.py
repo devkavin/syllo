@@ -333,3 +333,46 @@ def test_daily_workflow_upgrade_preserves_cards_ledger_and_item_durations(
     command.upgrade(config, "head")
     command.check(config)
     engine.dispose()
+
+
+def test_paddle_migration_carries_existing_billing_rows_over(tmp_path: Path) -> None:
+    database_path = tmp_path / "paddle.db"
+    config = Config(str(Path("backend/alembic.ini").resolve()))
+    config.set_main_option("script_location", str(Path("backend/alembic").resolve()))
+    config.set_main_option("sqlalchemy.url", f"sqlite:///{database_path.as_posix()}")
+    command.upgrade(config, "20261027_0014")
+    engine = create_engine(f"sqlite:///{database_path.as_posix()}")
+    stamp = "'2026-10-10 00:00:00', '2026-10-10 00:00:00'"
+    with engine.begin() as connection:
+        for user_id in ("payer", "leaver", "starter", "gifted", "member"):
+            connection.execute(User.__table__.insert().values(user_id=user_id, email=f"{user_id}@example.com", normalized_email=f"{user_id}@example.com", name=user_id))
+        connection.execute(text(
+            "INSERT INTO paddle_accounts (user_id, customer_id, subscription_id, plan_id, status, paid_through, scheduled_change, created_at, updated_at) VALUES "
+            f"('payer', 'ctm_1', 'sub_1', 'scholar', 'active', '2026-11-10 00:00:00', 'cancel', {stamp}), "
+            f"('leaver', 'ctm_2', 'sub_2', 'deans_list', 'canceled', '2026-11-10 00:00:00', NULL, {stamp}), "
+            f"('starter', NULL, NULL, NULL, 'pending', NULL, NULL, {stamp})"))
+        connection.execute(text(
+            "INSERT INTO paddle_payments (reference, user_id, plan_id, transaction_id, status, created_at, updated_at) VALUES "
+            f"('r1', 'payer', 'scholar', 'txn_1', 'paid', {stamp}), ('r2', 'starter', 'scholar', 'txn_2', 'pending', {stamp})"))
+        connection.execute(text(f"INSERT INTO paddle_events (event_id, event_type, created_at, updated_at) VALUES ('evt_1', 'transaction.completed', {stamp})"))
+        connection.execute(text("UPDATE users SET plan_id = 'scholar' WHERE user_id = 'payer'"))
+        connection.execute(text("UPDATE users SET plan_id = 'deans_list' WHERE user_id = 'gifted'"))
+    command.upgrade(config, "head")
+    command.check(config)
+    with engine.connect() as connection:
+        kept = dict(connection.execute(text("SELECT user_id, kept_plan_id FROM users")).all())
+        assert kept == {"payer": None, "leaver": None, "starter": None, "gifted": "deans_list", "member": None}
+        rows = connection.execute(text("SELECT subscription_id, user_id, status, scheduled_action, canceled_at IS NOT NULL FROM paddle_subscriptions ORDER BY subscription_id")).all()
+        assert [tuple(row) for row in rows] == [("sub_1", "payer", "active", "cancel", 0), ("sub_2", "leaver", "canceled", None, 1)]
+        paid = connection.execute(text("SELECT subscription_id, total, currency, refunded, access_revoked, period_end FROM paddle_payments WHERE reference = 'r1'")).one()
+        assert tuple(paid)[:5] == ("sub_1", 899, "USD", 0, 0) and str(paid[5]).startswith("2026-11-10")
+        assert connection.execute(text("SELECT subscription_id, status FROM paddle_payments WHERE reference = 'r2'")).one() == (None, "pending")
+        assert connection.execute(text("SELECT outcome FROM paddle_events")).scalar_one() == "processed"
+    command.downgrade(config, "20261027_0014")
+    assert "paddle_subscriptions" not in inspect(engine).get_table_names()
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT COUNT(*) FROM paddle_accounts")).scalar_one() == 3
+        assert connection.execute(text("SELECT COUNT(*) FROM paddle_payments")).scalar_one() == 2
+        assert connection.execute(text("SELECT COUNT(*) FROM users")).scalar_one() == 5
+    command.upgrade(config, "head")
+    engine.dispose()

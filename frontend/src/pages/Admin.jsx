@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { http, formatError } from "@/lib/api";
 import { Users, DollarSign, Sparkles, TrendingUp, Save, Loader2, ShieldCheck, X } from "lucide-react";
 
@@ -14,6 +15,7 @@ export default function Admin() {
           <h1 className="page-title">Control room</h1>
           <p className="text-muted-foreground mt-2">Users, revenue, AI usage, and app settings.</p>
         </div>
+        <Link className="btn btn-outline" to="/admin/billing">Billing (owner only)</Link>
       </div>
 
       <div className="segmented-control" role="group" aria-label="Admin section">
@@ -99,8 +101,9 @@ function UserManager() {
   const [users, setUsers] = useState([]);
   const [err, setErr] = useState("");
   const [savingId, setSavingId] = useState(null);
+  const [paddle, setPaddle] = useState(true);
   const load = () => http.get("/admin/users").then((r) => setUsers(r.data)).catch((e) => setErr(formatError(e)));
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); http.get("/admin/settings").then((r) => setPaddle(r.data.billing_provider === "paddle")).catch(() => {}); }, []);
 
   const update = async (uid, patch) => {
     setSavingId(uid);
@@ -133,6 +136,7 @@ function UserManager() {
                   <div className="text-xs text-muted-foreground">{u.email}</div>
                 </td>
                 <td className="py-2 pr-2">
+                  {paddle ? <span title="Plans follow verified Paddle payments">{PLAN_LABEL[u.plan] || u.plan}</span> :
                   <select
                     aria-label={`Plan for ${u.name}`}
                     className="input py-1! w-auto! text-xs"
@@ -143,7 +147,7 @@ function UserManager() {
                     <option value="freshman">Freshman</option>
                     <option value="scholar">Scholar</option>
                     <option value="deans_list">Dean's List</option>
-                  </select>
+                  </select>}
                 </td>
                 <td className="py-2 pr-2 font-mono">{u.ai_credits_remaining ?? 0}</td>
                 <td className="py-2 pr-2">
@@ -224,7 +228,7 @@ function SettingsPanel() {
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {[
-            ["Stripe", current?.stripe_configured],
+            current?.billing_provider === "paddle" ? ["Paddle (test mode)", current?.paddle_configured] : ["Stripe", current?.stripe_configured],
             ["Google sign-in", current?.google_configured],
             ["Study companion", current?.gemini_configured],
           ].map(([label, ready]) => (
@@ -238,7 +242,7 @@ function SettingsPanel() {
       </div>
 
       {current?.plans && (
-        <PlansEditor initialPlans={current.plans} onSaved={async () => {
+        <PlansEditor initialPlans={current.plans} pricesLocked={current.billing_provider === "paddle"} onSaved={async () => {
           const { data } = await http.get("/admin/settings"); setCurrent(data);
         }} />
       )}
@@ -246,7 +250,7 @@ function SettingsPanel() {
   );
 }
 
-function PlansEditor({ initialPlans, onSaved }) {
+function PlansEditor({ initialPlans, onSaved, pricesLocked = false }) {
   const [plans, setPlans] = useState(initialPlans);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
@@ -262,7 +266,7 @@ function PlansEditor({ initialPlans, onSaved }) {
     setBusy(true); setErr(""); setMsg("");
     try {
       await http.patch("/admin/settings", { plans });
-      setMsg("Plans updated. New checkouts use these numbers.");
+      setMsg("Plans updated.");
       onSaved?.();
     } catch (e) { setErr(formatError(e)); } finally { setBusy(false); }
   };
@@ -270,7 +274,7 @@ function PlansEditor({ initialPlans, onSaved }) {
   return (
     <div className="card-elevated p-5" data-testid="plans-editor">
       <div className="section-title mb-3">Edit plans</div>
-      <p className="text-sm text-muted-foreground mb-4">Rename plans, change prices, credits, and features. Plan IDs are used in payment records so keep them stable.</p>
+      <p className="text-sm text-muted-foreground mb-4">{pricesLocked ? "Rename plans and change credits and features. Prices are set in Paddle." : "Rename plans, change prices, credits, and features."} Plan IDs are used in payment records so keep them stable.</p>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {plans.map((p, i) => (
           <div key={p.id} className="border border-border rounded-lg p-4 space-y-2" data-testid={`plan-editor-${p.id}`}>
@@ -280,7 +284,7 @@ function PlansEditor({ initialPlans, onSaved }) {
               <div>
                 <label htmlFor={`plan-price-${p.id}`} className="field-label">Price ($/mo)</label>
                 <input id={`plan-price-${p.id}`} type="number" min={0} step="0.01" className="input"
-                  value={(p.price_cents / 100).toString()}
+                  value={(p.price_cents / 100).toString()} disabled={pricesLocked}
                   onChange={(e) => update(i, { price_cents: Math.max(0, Math.round(parseFloat(e.target.value || "0") * 100)) })}
                   data-testid={`plan-price-${p.id}`}
                 />

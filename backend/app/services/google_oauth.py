@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from jose import JWTError, jwt
+import jwt
+from jwt import PyJWTError
 
 from backend.app.config import Settings
 
@@ -56,7 +57,8 @@ def validate_identity_claims(
 
 def safe_return_path(value: str | None) -> str:
     path = (value or "/").strip()
-    if not path.startswith("/") or path.startswith("//") or "\x00" in path:
+    # Browsers read a backslash as "/" and skip control characters, so "/\\site" leaves ours.
+    if not path.startswith("/") or path.startswith("//") or "\\" in path or any(ord(char) < 32 for char in path):
         return "/"
     return path
 
@@ -87,9 +89,9 @@ class OAuthStateService:
     def decode(self, state: str) -> dict[str, Any]:
         payload = jwt.decode(state, self.secret, algorithms=[STATE_ALGORITHM])
         if payload.get("client") not in {"web", "mobile"}:
-            raise JWTError("OAuth client is invalid")
+            raise PyJWTError("OAuth client is invalid")
         if not payload.get("nonce"):
-            raise JWTError("OAuth state nonce is missing")
+            raise PyJWTError("OAuth state nonce is missing")
         payload["return_to"] = safe_return_path(payload.get("return_to"))
         return payload
 

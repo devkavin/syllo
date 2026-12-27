@@ -18,7 +18,7 @@ export default function RouteMetadata() {
     let canonical = document.querySelector('link[rel="canonical"]');
     if (PUBLIC[pathname]) {
       if (!canonical) { canonical = document.createElement("link"); canonical.rel = "canonical"; document.head.appendChild(canonical); }
-      canonical.href = `https://syllo.kavinhq.com${pathname}`;
+      canonical.href = `https://syllo.heysyntax.com${pathname}`;
     } else canonical?.remove();
   }, [pathname]);
   return null;

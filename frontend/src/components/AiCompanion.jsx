@@ -111,7 +111,7 @@ export default function AiCompanion({ open, onClose, contextLabel, fallbackFocus
         {outOfCredits ? (
           <div className="p-4 border-t border-border text-center text-sm">
             <div className="mb-2 text-muted-foreground">Your Study Companion helps are used for now. Your notes, tasks and focus timer are still available.</div>
-            {usage?.billing_enabled && <Link to="/upgrade" className="btn btn-primary w-full" onClick={onClose} data-testid="ai-upgrade-cta">See plans</Link>}
+            {usage?.billing_enabled && usage.plan?.id !== "deans_list" && <Link to="/upgrade" className="btn btn-primary w-full" onClick={onClose} data-testid="ai-upgrade-cta">{usage.plan?.id === "scholar" ? "See Dean's List" : "See plans"}</Link>}
           </div>
         ) : (
           <div className="p-3 border-t border-border flex items-end gap-2">

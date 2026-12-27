@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Circles, { CircleInvite } from "./Circles";
@@ -57,9 +57,25 @@ describe("circle invitations and sandbox checkout", () => {
   it("never opens checkout if transaction ownership fails", async () => {
     const paddle = { Environment: { set: vi.fn() }, Initialize: vi.fn(), Checkout: { open: vi.fn(), close: vi.fn() } };
     window.Paddle = paddle;
-    http.get.mockRejectedValue(new Error("Not owned"));
+    http.get.mockRejectedValue(Object.assign(new Error("Not owned"), { response: { status: 404 } }));
     render(<MemoryRouter initialEntries={["/checkout?_ptxn=txn_foreign"]}><Checkout /></MemoryRouter>);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Request failed");
+    expect(await screen.findByRole("alert")).toHaveTextContent("We can't find that checkout on this account");
     expect(paddle.Checkout.open).not.toHaveBeenCalled();
+  });
+  it("explains a closed or declined checkout and reopens the same one", async () => {
+    const paddle = { Environment: { set: vi.fn() }, Initialize: vi.fn(), Checkout: { open: vi.fn(), close: vi.fn() } };
+    window.Paddle = paddle;
+    http.get.mockImplementation(url => Promise.resolve({ data: url.endsWith("config") ? { token: "test_client" } : { id: "txn_owned", status: "pending", kind: "payment", plan: "Scholar", price_cents: 899 } }));
+    render(<MemoryRouter initialEntries={["/checkout?_ptxn=txn_owned"]}><Checkout /></MemoryRouter>);
+    await waitFor(() => expect(paddle.Checkout.open).toHaveBeenCalledOnce());
+    const send = name => act(() => paddle.Initialize.mock.calls[0][0].eventCallback({ name }));
+    send("checkout.closed");
+    expect(screen.getByRole("heading", { name: "Checkout closed" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Continue checkout" }));
+    send("checkout.payment.failed"); send("checkout.closed");
+    expect(screen.getByRole("heading", { name: "The payment didn't go through" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Continue checkout" }));
+    expect(paddle.Checkout.open).toHaveBeenCalledTimes(3);
+    expect(paddle.Checkout.open.mock.calls[2]).toEqual(paddle.Checkout.open.mock.calls[0]);
   });
 });

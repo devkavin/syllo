@@ -4,4 +4,4 @@ Disallow: /api/
 Disallow: /join/
 Disallow: /checkout
 Disallow: /payment/
-Sitemap: https://syllo.kavinhq.com/sitemap.xml
+Sitemap: https://syllo.heysyntax.com/sitemap.xml

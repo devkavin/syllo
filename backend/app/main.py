@@ -13,6 +13,7 @@ from backend.app.database import (
     create_session_factory,
 )
 from backend.app.services.admin_bootstrap import ensure_admin
+from backend.app.services.sign_in_guard import SignInGuard
 from backend.app.services.gemini import build_gemini_service
 
 
@@ -42,6 +43,7 @@ def create_app(
 
     app = FastAPI(title="Syllo API", lifespan=lifespan)
     app.state.settings = settings
+    app.state.sign_in_guard = SignInGuard()
     app.state.session_factory = session_factory
     app.state.google_service = google_service
     app.state.stripe_service = stripe_service

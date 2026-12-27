@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urlparse
 
 import httpx
 import pytest
-from jose import jwt
+import jwt
 from oauthlib.oauth2.rfc6749.errors import InvalidClientError
 from sqlalchemy import func, select
 
@@ -412,7 +412,7 @@ async def test_google_start_has_exact_parameters_and_safe_return_path(sql_app) -
     parsed = parse_qs(urlparse(response.headers["location"]).query)
     assert parsed["response_type"] == ["code"]
     assert set(parsed["scope"][0].split()) == {"openid", "email", "profile"}
-    state_payload = jwt.get_unverified_claims(fake.states[0])
+    state_payload = jwt.decode(fake.states[0], options={"verify_signature": False})
     assert state_payload["client"] == "web"
     assert state_payload["return_to"] == "/"
     assert "oauth_state_nonce=" in response.headers["set-cookie"]
@@ -596,3 +596,54 @@ def test_identity_claims_require_audience_verified_email_and_subject() -> None:
     ):
         with pytest.raises(ValueError):
             validate_identity_claims(bad, "client-id")
+
+
+@pytest.mark.asyncio
+async def test_google_sign_in_removes_whoever_registered_the_email_first(sql_app) -> None:
+    app, factory = sql_app
+    app.state.google_service = FakeGoogleOAuth()
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="https://testserver", follow_redirects=False
+    ) as stranger, httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="https://testserver", follow_redirects=False
+    ) as owner:
+        login = {"email": "student@example.com", "password": "guessed-first-1"}
+        registered = await stranger.post("/api/auth/register", json={**login, "name": "Stranger"})
+        assert registered.status_code == 200
+        async with factory() as session:
+            user = await session.scalar(select(User))
+        before = {"Authorization": f"Bearer {registered.json()['access_token']}"}
+        assert (await stranger.get("/api/auth/me", headers=before)).status_code == 200
+
+        for _ in range(2):  # Linking, then an ordinary sign-in.
+            start = await owner.get("/api/auth/google/start", params={"client": "web"})
+            state = state_from(start.headers["location"])
+            assert (await owner.get("/api/auth/google/callback", params={"code": "google-code", "state": state})).status_code == 307
+            assert (await owner.get("/api/auth/me")).json()["user_id"] == user.user_id
+        assert (await stranger.get("/api/auth/me", headers=before)).status_code == 401
+        assert (await stranger.post("/api/auth/login", json=login)).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_sign_ins_from_before_this_check_still_work(sql_app) -> None:
+    app, factory = sql_app
+    async with factory() as session:
+        user = User(email="old@example.com", normalized_email="old@example.com", name="Old", referral_code="old-ref")
+        session.add(user)
+        await session.commit()
+        user_id = user.user_id
+    settings = app.state.settings
+    token = jwt.encode({"sub": user_id, "type": "access", "exp": 4_000_000_000}, settings.jwt_secret.get_secret_value(), algorithm="HS256")
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://testserver") as client:
+        assert (await client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_google_sign_in_moves_to_the_address_google_returns_to(sql_app):
+    app, _ = sql_app
+    app.state.settings = app.state.settings.model_copy(
+        update={"environment": "production", "google_redirect_uri": "https://syllo.heysyntax.com/api/auth/google/callback"}
+    )
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://syllo.kavinhq.com") as client:
+        response = await client.get("/api/auth/google/start?client=web&return_to=%2Ftoday")
+    assert response.headers["location"] == "https://syllo.heysyntax.com/api/auth/google/start?client=web&return_to=%2Ftoday"

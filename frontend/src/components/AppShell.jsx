@@ -6,6 +6,7 @@ import { useUsage } from "@/lib/usage";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import ActiveFocusBar from "@/components/ActiveFocusBar";
 import ConnectionStatus from "@/components/ConnectionStatus";
+import PaymentProblemNotice from "@/components/PaymentProblemNotice";
 import ReminderCentre from "@/components/ReminderCentre";
 import AppIcon from "@/components/AppIcon";
 import { WorkspaceLayoutContext } from "@/lib/workspaceLayout";
@@ -14,7 +15,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import {
   Sun, Moon, Home, BookOpen, NotebookPen, ListTodo,
   Timer, BarChart3, Settings, LogOut, Menu, GraduationCap,
-  Calendar, Sparkles, Search as SearchIcon, ShieldCheck, ChevronDown, Users, PanelLeftClose, PanelLeftOpen,
+  Calendar, CreditCard, Sparkles, Search as SearchIcon, ShieldCheck, ChevronDown, Users, PanelLeftClose, PanelLeftOpen,
 } from "lucide-react";
 
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
@@ -76,7 +77,7 @@ function SidebarBody({ onNavigate, onOpenSearch, onOpenAi, collapsed = false, on
       </div>
     </nav>
     <div className={`${collapsed ? "p-2" : "p-3"} mt-4 border-t border-border shrink-0 space-y-1`}>
-      <Link to="/upgrade" aria-label={collapsed ? "Plan and usage" : undefined} title={collapsed ? "Plan and usage" : undefined} className={`flex min-h-11 items-center ${collapsed ? "justify-center px-2" : "justify-between px-3"} gap-2 rounded-lg text-xs text-muted-foreground hover:bg-accent`} data-testid="sidebar-plan-card" onClick={onNavigate}>
+      <Link to="/billing" aria-label={collapsed ? "Plan and usage" : undefined} title={collapsed ? "Plan and usage" : undefined} className={`flex min-h-11 items-center ${collapsed ? "justify-center px-2" : "justify-between px-3"} gap-2 rounded-lg text-xs text-muted-foreground hover:bg-accent`} data-testid="sidebar-plan-card" onClick={onNavigate}>
         {collapsed ? <GraduationCap className="w-4 h-4" /> : <><span>{usage?.plan?.name || "Freshman"}</span><span>{usage?.credits_remaining ?? 0} helps</span></>}
       </Link>
       <DropdownMenu>
@@ -88,6 +89,7 @@ function SidebarBody({ onNavigate, onOpenSearch, onOpenAi, collapsed = false, on
           <DropdownMenuLabel className="font-normal"><p className="text-sm font-medium truncate">{user?.name}</p><p className="text-xs text-muted-foreground break-all">{user?.email}</p></DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem asChild className="min-h-11"><Link to="/settings" data-testid="nav-settings" onClick={onNavigate}><Settings />Settings</Link></DropdownMenuItem>
+          <DropdownMenuItem asChild className="min-h-11"><Link to="/billing" data-testid="nav-billing" onClick={onNavigate}><CreditCard />Billing</Link></DropdownMenuItem>
           <DropdownMenuItem className="min-h-11" onSelect={toggle} data-testid="theme-toggle-button">{theme === "dark" ? <Sun /> : <Moon />}{theme === "dark" ? "Light mode" : "Dark mode"}</DropdownMenuItem>
           <DropdownMenuItem asChild className="min-h-11"><Link to="/privacy" onClick={onNavigate}>Privacy</Link></DropdownMenuItem>
           <DropdownMenuItem asChild className="min-h-11"><Link to="/terms" onClick={onNavigate}>Terms</Link></DropdownMenuItem>
@@ -182,6 +184,7 @@ export default function AppShell({ children }) {
       <main id="main-content" tabIndex={-1} className={`flex-1 min-w-0 ${expanded ? "" : "pt-16 md:pt-0"}`}>
         <div data-testid="workspace-container" className={`workspace ${notebookRoute ? `w-full px-2 sm:px-4 lg:px-6 py-3 ${expanded ? "pb-[max(1rem,env(safe-area-inset-bottom))]" : "pb-24 md:pb-6"}` : "max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 py-6 md:py-10 pb-24"}`}>
           <ConnectionStatus />
+          {pathname !== "/billing" && <PaymentProblemNotice />}
           <ActiveFocusBar userId={user?.user_id} enabled={!pathname.startsWith("/timer") && !pathname.startsWith("/notebooks")} />
           <ReminderCentre key={user?.user_id || "anonymous"} userId={user?.user_id} />
           {pendingCircle && !inviteDismissed && pathname.replace(/\/$/, "") !== "/circles" && (

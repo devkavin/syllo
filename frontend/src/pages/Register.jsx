@@ -3,11 +3,14 @@ import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { useAuth } from "@/lib/auth";
 import { formatError } from "@/lib/api";
 import { Gift } from "lucide-react";
+import { chosenPlan, safeNext, withNext } from "@/lib/nextPath";
 import AppearancePicker from "@/components/AppearancePicker";
 
 export default function Register() {
   const nav = useNavigate();
   const [sp] = useSearchParams();
+  const next = safeNext(sp.get("next"));
+  const plan = chosenPlan(next);
   const { register } = useAuth();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -21,7 +24,7 @@ export default function Register() {
     setBusy(true); setErr("");
     try {
       await register(email, password, name, referral || undefined);
-      nav("/today");
+      nav(next || "/today");
     } catch (e) { setErr(formatError(e)); } finally { setBusy(false); }
   };
   return (
@@ -31,7 +34,7 @@ export default function Register() {
         <div className="text-center mb-2">
           <img src="/branding/syllo-logo.png" alt="Syllo — Your Genius Buddy" width="640" height="640" className="w-40 h-40 mx-auto rounded-xl object-contain" />
           <h1 className="font-serif text-2xl mt-3">Make it yours</h1>
-          <p className="text-muted-foreground text-sm mt-1">A quiet space to study. Just for you.</p>
+          <p className="text-muted-foreground text-sm mt-1">{plan ? `Create your account to continue with ${plan}.` : "A quiet space to study. Just for you."}</p>
         </div>
         <div>
           <label className="text-xs text-muted-foreground" htmlFor="register-field-1">Name</label>
@@ -69,11 +72,11 @@ export default function Register() {
           <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-border" /></div>
           <div className="relative flex justify-center"><span className="bg-card px-2 text-xs text-muted-foreground">or</span></div>
         </div>
-        <a href={`/api/auth/google/start?client=web&return_to=%2Ftoday${referral ? `&ref=${encodeURIComponent(referral)}` : ""}`} className="btn btn-outline w-full" data-testid="register-google">
+        <a href={`/api/auth/google/start?client=web&return_to=${encodeURIComponent(next || "/today")}${referral ? `&ref=${encodeURIComponent(referral)}` : ""}`} className="btn btn-outline w-full" data-testid="register-google">
           Continue with Google
         </a>
         <div className="text-center text-sm text-muted-foreground">
-          Already have an account? <Link to="/login" className="text-foreground action-link" data-testid="link-login">Sign in</Link>
+          Already have an account? <Link to={withNext("/login", next)} className="text-foreground action-link" data-testid="link-login">Sign in</Link>
         </div>
         <div className="text-center text-xs text-muted-foreground">
           <Link to="/pricing" className="hover:text-foreground action-link">View plans</Link>

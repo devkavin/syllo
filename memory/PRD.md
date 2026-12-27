@@ -46,7 +46,7 @@ Build Syllo, a polished personal academic workspace for students. Originally spe
 - Bonus quests: 30 free credits at signup, +10 each for completing onboarding, first focus session, first lesson done (max 60 on Freshman)
 - Usage indicator in sidebar showing plan + credits remaining
 - Admin panel at /admin (role gated): overview stats, users table with plan/role editors, transactions list, integration settings (Stripe key + Gemini key editable at runtime with env fallback)
-- Admin seeded: admin@syllo.kavinhq.com / Password@123 on Dean's List
+- Admin seeded from ADMIN_EMAIL and ADMIN_PASSWORD (never written down here)
 - Backend: /api/ai/*, /api/billing/*, /api/bonuses/*, /api/admin/*, /api/webhook/stripe
 
 ## Prioritized Backlog

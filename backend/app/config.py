@@ -40,11 +40,20 @@ class Settings(BaseSettings):
     paddle_price_scholar: str | None = None
     paddle_price_deans_list: str | None = None
     paddle_intro_discount_id: str | None = None
+    # Comma-separated emails that may use test checkout on a production deployment.
+    paddle_sandbox_testers: str = ""
     stripe_secret_key: SecretStr | None = None
     stripe_webhook_secret: SecretStr | None = None
     stripe_price_scholar: str | None = None
     stripe_price_deans_list: str | None = None
     stripe_deans_intro_coupon: str | None = None
+
+    # Any provider's SMTP details. Password reset stays off until all of them are set.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: SecretStr | None = None
+    mail_from: str = ""
 
     admin_bootstrap_enabled: bool = False
     admin_email: EmailStr | None = None
@@ -71,6 +80,11 @@ class Settings(BaseSettings):
     db_tls_allow_legacy_cert: bool = False
     log_level: str = "INFO"
 
+    @property
+    def mail_ready(self) -> bool:
+        password = self.smtp_password.get_secret_value() if self.smtp_password else ""
+        return bool(self.smtp_host and self.smtp_username and password and self.mail_from and self.app_url)
+
     @model_validator(mode="after")
     def validate_production_contract(self) -> "Settings":
         if self.paddle_sandbox_enabled:
@@ -80,6 +94,8 @@ class Settings(BaseSettings):
                 raise ValueError("Paddle sandbox requires API key, webhook secret, client token, two price IDs and intro discount ID")
             if not self.paddle_api_key.get_secret_value().startswith("pdl_sdbx_apikey_") or not self.paddle_client_token.startswith("test_"):
                 raise ValueError("Only Paddle sandbox credentials are supported during this launch phase")
+            if self.app_url is None:
+                raise ValueError("Paddle sandbox requires APP_URL, which Paddle uses to return to /checkout")
         if self.billing_enabled and self.billing_provider == "paddle":
             raise ValueError("Public Paddle billing is not enabled yet. Use PADDLE_SANDBOX_ENABLED=true and BILLING_ENABLED=false")
         if self.database_url and self.database_url.startswith("mysql"):

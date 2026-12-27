@@ -2,6 +2,7 @@ export const queryKeys = {
   profile: ["profile"],
   usage: ["billing", "usage"],
   plans: ["billing", "plans"],
+  billing: ["billing", "summary"],
   today: ["today"],
   subjects: ["subjects"],
   subject: (subjectId) => ["subjects", subjectId],

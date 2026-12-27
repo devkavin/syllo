@@ -33,8 +33,8 @@ export default function LegalLayout({ title, summary, children }) {
 
       <footer className="border-t border-border">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 text-xs text-muted-foreground flex flex-wrap gap-x-4 gap-y-2">
-          <span>© 2026 Kavindra Senanayake, trading as Syllo (Kavin HQ)</span>
-          <a href="mailto:support@syllo.kavinhq.com" className="hover:text-foreground">support@syllo.kavinhq.com</a>
+          <span>© 2026 Kavindra Senanayake, trading as Syllo (heysyntax)</span>
+          <a href="mailto:hello@heysyntax.com" className="hover:text-foreground">hello@heysyntax.com</a>
         </div>
       </footer>
     </div>

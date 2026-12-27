@@ -3,11 +3,12 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.config import Settings
-from backend.app.models import Plan, Referral, User, PaddleAccount, AIUsageLog
+from backend.app.models import AIUsageLog, PaddleAccount, Plan, Referral, User
+from backend.app.services.entitlements import PLAN_RANK, Entitlement, load_access
 
 BONUS_QUESTS = (
     {"id": "onboarded", "label": "Finish setting up", "credits": 10},
@@ -36,6 +37,11 @@ def monthly_allowance(user: User, plan: Plan | None, settings: Settings) -> int:
     return plan.credits if plan else 0
 
 
+def helps_with_upgrade(lower: int, higher: int, share: float) -> int:
+    """A mid-period upgrade costs part of the price, so it adds part of the extra helps."""
+    return min(higher, lower + round(max(0, higher - lower) * share))
+
+
 class CreditService:
     def __init__(self, session: AsyncSession, settings: Settings) -> None:
         self.session = session
@@ -49,26 +55,65 @@ class CreditService:
             raise HTTPException(status_code=404, detail="User not found")
         return user
 
+    async def used_this_month(self, user_id: str) -> int:
+        now = datetime.now(timezone.utc)
+        month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        # A help being answered right now is already spent, but is logged as 0 until done.
+        answering = and_(AIUsageLog.error_code == "pending", AIUsageLog.created_at >= now - timedelta(minutes=10))
+        rows = (await self.session.execute(select(AIUsageLog.credits, AIUsageLog.error_code).where(
+            AIUsageLog.user_id == user_id, AIUsageLog.created_at >= month_start,
+            or_(AIUsageLog.credits > 0, answering)))).all()
+        return sum(max(credits, 1 if error == "pending" else 0) for credits, error in rows)
+
+    async def allowance(self, user: User, entitled: Entitlement | None = None) -> int:
+        """This month's helps for the user's current plan."""
+        plan = await self.session.get(Plan, user.plan_id)
+        full = monthly_allowance(user, plan, self.settings)
+        if entitled is None and self.settings.billing_provider == "paddle" and user.plan_id != "freshman":
+            entitled = await load_access(self.session, user, self.settings)
+        if entitled is None or not entitled.upgraded_from or entitled.plan_id != user.plan_id:
+            return full
+        before = await self.session.get(Plan, entitled.upgraded_from)
+        return helps_with_upgrade(before.credits if before else 0, full, entitled.share)
+
+    async def _change_plan(self, user: User, entitled: Entitlement) -> None:
+        """Move to a plan without ever handing back helps already used this month."""
+        lower = PLAN_RANK.get(entitled.plan_id, 0) < PLAN_RANK.get(user.plan_id, 0)
+        same_month = user.credit_period == current_period()
+        user.plan_id = entitled.plan_id
+        left = max(0, await self.allowance(user, entitled) - await self.used_this_month(user.user_id))
+        if entitled.in_grace and not same_month:
+            # A new month's helps wait until the renewal is paid.
+            user.ai_credits_remaining, user.bonus_credits_remaining = min(user.ai_credits_remaining, left), 0
+            return
+        user.ai_credits_remaining = min(user.ai_credits_remaining, left) if lower and same_month else left
+        user.bonus_credits_remaining = 0
+        user.credit_period = current_period()
+
     async def _apply_refill(self, user: User) -> None:
-        account = await self.session.get(PaddleAccount, user.user_id)
-        if account and user.plan_id != "freshman":
-            until = account.paid_through
-            if until and until.tzinfo is None:
-                until = until.replace(tzinfo=timezone.utc)
-            if account.status in {"canceled", "paused"} or not until or until <= datetime.now(timezone.utc):
-                user.plan_id = "freshman"
-                user.bonus_credits_remaining = 0
-                free = await self.session.get(Plan, "freshman")
-                now = datetime.now(timezone.utc)
-                used = int(await self.session.scalar(select(func.coalesce(func.sum(AIUsageLog.credits), 0)).where(
-                    AIUsageLog.user_id == user.user_id,
-                    AIUsageLog.created_at >= now.replace(day=1, hour=0, minute=0, second=0, microsecond=0))) or 0)
-                user.ai_credits_remaining = min(user.ai_credits_remaining, max(0, monthly_allowance(user, free, self.settings) - used))
+        entitled = account = None
         period = current_period()
+        if self.settings.billing_provider == "paddle":
+            entitled = await load_access(self.session, user, self.settings)
+            account = await self.session.scalar(select(PaddleAccount).where(PaddleAccount.user_id == user.user_id)
+                                                .with_for_update().execution_options(populate_existing=True))
+            granted = account.helps_granted if account and user.credit_period == period and user.plan_id == entitled.plan_id else None
+            if entitled.plan_id != user.plan_id:
+                await self._change_plan(user, entitled)
+            elif granted is not None:
+                # The renewal after an upgrade pays the full price: add the rest. If one
+                # of two upgrades is refunded, its share goes back.
+                allowance = await self.allowance(user, entitled)
+                if allowance != granted:
+                    left, now = max(0, allowance - await self.used_this_month(user.user_id)), user.ai_credits_remaining
+                    user.ai_credits_remaining = min(now + allowance - granted, max(now, left)) if allowance > granted else min(now, left)
+            if user.credit_period != period and entitled.in_grace:
+                return  # The renewal isn't paid yet, so a new month's helps wait for it.
+        recurring = await self.allowance(user, entitled)
+        if account:
+            account.helps_granted = recurring if user.plan_id != "freshman" else None
         if user.credit_period == period:
             return
-        plan = await self.session.get(Plan, user.plan_id)
-        recurring = monthly_allowance(user, plan, self.settings)
         if user.plan_id == "freshman":
             user.bonus_credits_remaining = min(
                 max(0, user.bonus_credits_remaining),

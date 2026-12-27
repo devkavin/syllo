@@ -1,6 +1,6 @@
 import React from "react";
-import { render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const plans = [
@@ -20,7 +20,7 @@ vi.mock("@/lib/api", () => ({
   http: { get: vi.fn(() => Promise.resolve({ data: { plans, checkout_available: false } })) },
   formatError: (error) => String(error),
 }));
-vi.mock("@/lib/billing", () => ({ createCheckout: vi.fn() }));
+vi.mock("@/lib/billing", async importOriginal => ({ ...(await importOriginal()), createCheckout: vi.fn(), getBilling: vi.fn(), previewPlanChange: vi.fn(), changePlan: vi.fn() }));
 vi.mock("@/lib/usage", () => ({
   useUsage: () => ({ usage: {
     plan: { id: "freshman" },
@@ -31,6 +31,8 @@ vi.mock("@/lib/usage", () => ({
 }));
 
 import Upgrade from "./Upgrade";
+import { http } from "@/lib/api";
+import { changePlan, createCheckout, getBilling, previewPlanChange } from "@/lib/billing";
 
 describe("upgrade pricing", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -84,5 +86,92 @@ describe("upgrade pricing", () => {
     expect(screen.getByTestId("plan-upgrade-deans_list")).toBeDisabled();
     expect(screen.getByText(/Freshman is available now/i)).toBeInTheDocument();
     expect(screen.queryByText(/Payments processed by Stripe/i)).not.toBeInTheDocument();
+  });
+});
+
+describe("buying and changing plans", () => {
+  const free = { status: "free", plan: { id: "freshman", name: "Freshman" }, subscription: null, intro_used: false, helps_refill_at: "2027-01-01T00:00:00Z" };
+  const scholar = { ...free, status: "active", has_access: true, intro_used: true, plan: { id: "scholar", name: "Scholar" }, subscription: { plan: { id: "scholar", name: "Scholar" } } };
+  const open = (billing, path = "/upgrade", signedIn = true) => {
+    vi.clearAllMocks();
+    http.get.mockResolvedValue({ data: { plans, checkout_available: true, sandbox: true, signed_in: signedIn } });
+    getBilling.mockResolvedValue(billing);
+    function Location() { const location = useLocation(); return <output data-testid="location">{location.pathname}{location.search}</output>; }
+    render(<MemoryRouter initialEntries={[path]}><Upgrade /><Location /></MemoryRouter>);
+  };
+
+  it("starts one checkout however often the buttons are pressed", async () => {
+    open(free);
+    createCheckout.mockReturnValue(new Promise(() => {}));
+    const button = await screen.findByRole("button", { name: "Upgrade to Scholar" });
+    fireEvent.click(button); fireEvent.click(button);
+    fireEvent.click(screen.getByTestId("plan-upgrade-deans_list"));
+    expect(createCheckout).toHaveBeenCalledOnce();
+    expect(button).toHaveTextContent("Opening checkout…");
+    expect(screen.getByTestId("plan-upgrade-deans_list")).toBeDisabled();
+  });
+
+  it("explains a failed start in plain words and allows another try", async () => {
+    open(free);
+    createCheckout.mockRejectedValue({ response: { status: 409, data: { detail: { code: "already_subscribed", message: "You already have a plan." } } } });
+    fireEvent.click(await screen.findByRole("button", { name: "Upgrade to Scholar" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("You already have a plan. Go to billing");
+    expect(screen.getByRole("button", { name: "Upgrade to Scholar" })).toBeEnabled();
+  });
+
+  it("sends signed-out visitors to register and remembers the plan", async () => {
+    open(free, "/pricing", false);
+    expect(await screen.findByRole("link", { name: "Start free" })).toBeInTheDocument();
+    expect(screen.queryByText("Your current plan")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Choose Scholar" }));
+    expect(screen.getByTestId("location")).toHaveTextContent("/register?next=%2Fupgrade%3Fplan%3Dscholar");
+    expect(createCheckout).not.toHaveBeenCalled();
+  });
+
+  it("lets a subscriber change plan only after seeing the cost, never through a second checkout", async () => {
+    open(scholar);
+    previewPlanChange.mockResolvedValue({ plan: "Dean's List", upgrade: true, due_now: 312, next_amount: 1399, currency: "USD", next_payment_at: "2027-01-20T00:00:00Z", helps_used: 5, helps_after: 520, monthly_helps: 800 });
+    changePlan.mockResolvedValue({ ...scholar, confirming: true });
+    fireEvent.click(await screen.findByRole("button", { name: "Change to Dean's List" }));
+    const pay = await screen.findByRole("button", { name: /Pay .*3\.12 and change/ });
+    fireEvent.click(pay); fireEvent.click(pay);
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/billing"));
+    expect(changePlan).toHaveBeenCalledOnce();
+    expect(changePlan).toHaveBeenCalledWith("deans_list", expect.objectContaining({ upgrade: true, next_payment_at: "2027-01-20T00:00:00Z" }));
+    expect(createCheckout).not.toHaveBeenCalled();
+  });
+
+  it("explains undoing a planned downgrade", async () => {
+    open({ ...scholar, plan: { id: "deans_list", name: "Dean's List" }, subscription: { ...scholar.subscription, changes_to: "Scholar" } });
+    previewPlanChange.mockResolvedValue({ plan: "Dean's List", upgrade: false, due_now: 0, next_amount: 1399, currency: "USD", next_payment_at: "2027-01-20T12:00:00Z", helps_used: 5, helps_after: null, monthly_helps: 800 });
+    expect(await screen.findByRole("button", { name: "Starts at your next payment" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Change to Dean's List" }));
+    expect(await screen.findByText(/You'll stay on Dean's List, and your planned change will be cancelled/)).toBeInTheDocument();
+  });
+
+  it("offers no confirm button when the cost is unknown", async () => {
+    open(scholar);
+    previewPlanChange.mockRejectedValue(new Error("Network Error"));
+    fireEvent.click(await screen.findByRole("button", { name: "Change to Dean's List" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't work out the cost, so nothing has changed.");
+    expect(screen.queryByRole("button", { name: /change$/i })).not.toBeInTheDocument();
+  });
+
+  it("blocks plan changes during a payment problem and hides a used intro price", async () => {
+    open({ ...scholar, status: "payment_problem" });
+    expect(await screen.findByText("Update your card before changing plan.")).toBeInTheDocument();
+    expect(screen.getByTestId("plan-upgrade-deans_list")).toBeDisabled();
+    expect(screen.queryByText(/for your first/)).not.toBeInTheDocument();
+  });
+
+  it("can be retried when plans do not load", async () => {
+    open(free);
+    http.get.mockRejectedValueOnce(new Error("Network Error"));
+    document.body.innerHTML = "";
+    render(<MemoryRouter><Upgrade /></MemoryRouter>);
+    http.get.mockResolvedValue({ data: { plans, checkout_available: false } });
+    const retry = screen.queryByRole("button", { name: "Try again" }) || await screen.findByRole("button", { name: "Try again" });
+    fireEvent.click(retry);
+    expect(await screen.findByTestId("plan-scholar")).toBeInTheDocument();
   });
 });

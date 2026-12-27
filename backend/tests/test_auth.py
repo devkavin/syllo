@@ -5,7 +5,7 @@ from collections.abc import AsyncIterator
 import httpx
 import pytest
 import pytest_asyncio
-from jose import JWTError
+from jwt import PyJWTError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
@@ -52,9 +52,9 @@ def test_access_and_refresh_tokens_cannot_be_interchanged(
 
     assert service.decode(pair.access_token, "access")["sub"] == "user-1"
     assert service.decode(pair.refresh_token, "refresh")["sub"] == "user-1"
-    with pytest.raises(JWTError):
+    with pytest.raises(PyJWTError):
         service.decode(pair.refresh_token, "access")
-    with pytest.raises(JWTError):
+    with pytest.raises(PyJWTError):
         service.decode(pair.access_token, "refresh")
 
 

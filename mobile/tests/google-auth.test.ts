@@ -3,13 +3,13 @@ import { exchangeGoogleCode, googleStartUrl, openGoogleSignIn } from "../lib/goo
 describe("application-owned Google sign-in", () => {
   it("opens the mobile backend start endpoint with the Syllo deep link", async () => {
     const opener = jest.fn().mockResolvedValue({ type: "success" });
-    await openGoogleSignIn("https://syllo.kavinhq.com/api", opener);
+    await openGoogleSignIn("https://syllo.heysyntax.com/api", opener);
     expect(opener).toHaveBeenCalledWith(
-      "https://syllo.kavinhq.com/api/auth/google/start?client=mobile",
+      "https://syllo.heysyntax.com/api/auth/google/start?client=mobile",
       "syllo://google-callback",
     );
-    expect(googleStartUrl("https://syllo.kavinhq.com/api/")).toBe(
-      "https://syllo.kavinhq.com/api/auth/google/start?client=mobile",
+    expect(googleStartUrl("https://syllo.heysyntax.com/api/")).toBe(
+      "https://syllo.heysyntax.com/api/auth/google/start?client=mobile",
     );
   });
 

@@ -10,7 +10,7 @@ focus sessions, reviews, planning, and study progress.
 - `mobile/`: Expo application, versioned here but excluded from production Docker contexts
 - Database: externally hosted MySQL
 - Authentication: email/password and Google OAuth
-- Billing: launch-safe feature flag with paid plans visible as coming soon; checkout remains disabled until Paddle is integrated
+- Billing: Paddle Billing in test mode only ([setup and rules](docs/PADDLE_SANDBOX.md)); paid plans show as coming soon to the public
 - Study Companion: server-metered calls to Google Gemini; no AI model runs locally
 
 Production traffic enters through the web container. Nginx serves the application

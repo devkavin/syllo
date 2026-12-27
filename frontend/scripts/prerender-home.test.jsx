@@ -9,7 +9,7 @@ const dependencies = { fs: { readFile, writeFile }, createServer };
 
 describe("homepage prerender hook without running a build", () => {
   it("writes readable homepage HTML and a separate empty app shell", async () => {
-    readFile.mockResolvedValue('<html><link rel="canonical" href="https://syllo.kavinhq.com/" /><div id="root"></div></html>');
+    readFile.mockResolvedValue('<html><link rel="canonical" href="https://syllo.heysyntax.com/" /><div id="root"></div></html>');
     writeFile.mockReset();
     const close = vi.fn();
     createServer.mockResolvedValue({ ssrLoadModule: async () => ({ default: () => React.createElement("main", null, "Make your time count") }), close });

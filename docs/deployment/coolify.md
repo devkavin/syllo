@@ -53,23 +53,28 @@ client needs it.
 
 1. Connect the Git repository and choose Docker Compose.
 2. Set the Compose file to `/compose.yaml`.
-3. Attach `https://syllo.kavinhq.com` to the `web` service on port `80`.
+3. Attach `https://syllo.heysyntax.com` to the `web` service on port `80`.
 4. Do not attach a domain or public port to `api`.
 5. Add the environment variables below in Coolify. Treat all values as runtime
    variables; no secret is needed while building the static web image.
 
 Required variables:
 
-- `APP_URL=https://syllo.kavinhq.com`
+- `APP_URL=https://syllo.heysyntax.com`
 - `DATABASE_URL`
 - `JWT_SECRET` (independent random value, at least 32 bytes)
 - `OAUTH_STATE_SECRET` (different independent random value)
 - `GOOGLE_CLIENT_ID`
 - `GOOGLE_CLIENT_SECRET`
-- `GOOGLE_REDIRECT_URI=https://syllo.kavinhq.com/api/auth/google/callback`
+- `GOOGLE_REDIRECT_URI=https://syllo.heysyntax.com/api/auth/google/callback`
 - `GEMINI_API_KEY` (required to enable Study Companion)
 - `ADMIN_EMAIL`
 - `ADMIN_PASSWORD`
+
+Password reset email (reset stays off until all are set; any SMTP provider works):
+
+- `SMTP_HOST`, `SMTP_PORT` (`587`, or `465`), `SMTP_USERNAME`, `SMTP_PASSWORD`
+- `MAIL_FROM` (a sender address on a domain verified with that provider)
 
 Recommended values:
 
@@ -103,8 +108,8 @@ existing account. After the first deploy, you may set
 
 Do not add placeholder Stripe credentials. With `BILLING_ENABLED=false`, the API
 rejects checkout and billing-portal requests server-side, while the plan page shows
-Scholar and Dean's List as coming soon. Payment-provider credentials will be added
-when Paddle billing is implemented.
+Scholar and Dean's List as coming soon. For Paddle test payments, limited to admins and
+named testers, follow [Paddle test mode](../PADDLE_SANDBOX.md); `BILLING_ENABLED` stays `false`.
 Coolify's saved environment variables are separate from `backend/.env.example`;
 removing a placeholder from that example does not delete an existing Coolify value.
 
@@ -113,7 +118,7 @@ removing a placeholder from that example does not delete an existing Coolify val
 In Google Cloud Console, add the exact authorized redirect URI:
 
 ```text
-https://syllo.kavinhq.com/api/auth/google/callback
+https://syllo.heysyntax.com/api/auth/google/callback
 ```
 
 The browser begins sign-in at `/api/auth/google/start`; Google secrets remain in the

@@ -30,11 +30,11 @@ def test_production_launch_mode_does_not_require_payment_credentials(
     values = {
         **test_settings_values,
         "environment": "production",
-        "app_url": "https://syllo.kavinhq.com",
+        "app_url": "https://syllo.heysyntax.com",
         "database_url": "mysql+asyncmy://user:password@db.example/syllo",
         "google_client_id": "client-id",
         "google_client_secret": "google-secret",
-        "google_redirect_uri": "https://syllo.kavinhq.com/api/auth/google/callback",
+        "google_redirect_uri": "https://syllo.heysyntax.com/api/auth/google/callback",
         "gemini_api_key": "gemini-secret",
         "billing_enabled": False,
     }
@@ -64,11 +64,11 @@ def test_production_requires_payment_credentials_when_billing_is_enabled(
     values = {
         **test_settings_values,
         "environment": "production",
-        "app_url": "https://syllo.kavinhq.com",
+        "app_url": "https://syllo.heysyntax.com",
         "database_url": "mysql+asyncmy://user:password@db.example/syllo",
         "google_client_id": "client-id",
         "google_client_secret": "google-secret",
-        "google_redirect_uri": "https://syllo.kavinhq.com/api/auth/google/callback",
+        "google_redirect_uri": "https://syllo.heysyntax.com/api/auth/google/callback",
         "gemini_api_key": "gemini-secret",
         "billing_enabled": True,
     }
@@ -94,11 +94,11 @@ def test_admin_bootstrap_requires_admin_credentials(
     values = {
         **test_settings_values,
         "environment": "production",
-        "app_url": "https://syllo.kavinhq.com",
+        "app_url": "https://syllo.heysyntax.com",
         "database_url": "mysql+asyncmy://user:password@db.example/syllo",
         "google_client_id": "client-id",
         "google_client_secret": "google-secret",
-        "google_redirect_uri": "https://syllo.kavinhq.com/api/auth/google/callback",
+        "google_redirect_uri": "https://syllo.heysyntax.com/api/auth/google/callback",
         "stripe_secret_key": "stripe-secret",
         "stripe_webhook_secret": "webhook-secret",
         "stripe_price_scholar": "price_scholar",

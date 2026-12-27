@@ -25,7 +25,7 @@ describe("public legal pages", () => {
     expect(await screen.findByRole("heading", { name: "Privacy Policy" })).toBeInTheDocument();
     expect(screen.getAllByText(/Kavindra Senanayake, an individual trading as Syllo/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Google Gemini/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/privacy@syllo\.kavinhq\.com/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/hello@heysyntax\.com/i).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Stripe/i)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Pricing" })).toHaveAttribute("href", "/pricing");
   });

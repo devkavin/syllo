@@ -11,10 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app.api.dependencies import get_current_user
 from backend.app.database import get_session
 from backend.app.models import AIUsageLog, PaymentTransaction, Plan, User
-from backend.app.services.credits import BONUS_QUESTS, CreditService, monthly_allowance
+from backend.app.services.credits import BONUS_QUESTS, CreditService
 from backend.app.services.stripe_billing import StripeBillingService
 from backend.app.api.routes import paddle
-from backend.app.models import PaddlePayment, PaddleAccount
 
 router = APIRouter(prefix="/billing", tags=["billing"])
 
@@ -76,10 +75,9 @@ async def plans(
             viewer = await get_current_user(request, session)
         except HTTPException:
             viewer = None
-        available = bool(viewer and paddle.permitted(request.app.state.settings, viewer))
-        account = await session.get(PaddleAccount, viewer.user_id) if viewer else None
-        introductory = not bool(account and account.subscription_id)
-        return {"checkout_available": available, "sandbox": available,
+        available = paddle.permitted(request.app.state.settings, viewer)
+        introductory = viewer is None or await paddle.intro_available(session, viewer.user_id)
+        return {"checkout_available": available, "sandbox": available, "signed_in": viewer is not None,
                 "plans": [{**plan_dict(p), **({"intro_offer": {"price_cents": p.price_cents - 200, "months": 3}} if p.price_cents and introductory else {})} for p in rows]}
     intro_offer_available = False
     if (
@@ -132,7 +130,7 @@ async def usage(
         )
     ).one()
     cycle_used = int(cycle_used)
-    recurring = monthly_allowance(user, plan, request.app.state.settings)
+    recurring = await CreditService(session, request.app.state.settings).allowance(user)
     return {
         "plan": plan_dict(plan),
         "credits_remaining": user.ai_credits_remaining,
@@ -150,7 +148,10 @@ async def usage(
         "free_start": request.app.state.settings.free_plan_start_credits,
         "free_milestone_max": request.app.state.settings.free_plan_milestone_max_credits,
         "free_max": request.app.state.settings.free_plan_max_credits,
-        "billing_enabled": request.app.state.settings.billing_enabled,
+        "billing_enabled": paddle.permitted(request.app.state.settings, user)
+        if request.app.state.settings.billing_provider == "paddle"
+        else request.app.state.settings.billing_enabled,
+        "payment_problem": await paddle.payment_problem(session, request.app.state.settings, user.user_id),
     }
 
 
@@ -196,14 +197,12 @@ async def checkout(
 @router.get("/status/{checkout_session_id}")
 async def status(
     checkout_session_id: str,
+    request: Request,
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     if checkout_session_id.startswith("txn_"):
-        payment = await session.scalar(select(PaddlePayment).where(PaddlePayment.transaction_id == checkout_session_id, PaddlePayment.user_id == user.user_id))
-        if payment is None:
-            raise HTTPException(404, "Payment not found")
-        return {"session_id": checkout_session_id, "status": payment.status, "payment_status": payment.status}
+        return await paddle.payment_status(checkout_session_id, request, user, session)
     transaction = await session.scalar(
         select(PaymentTransaction).where(
             PaymentTransaction.stripe_checkout_session_id == checkout_session_id,
